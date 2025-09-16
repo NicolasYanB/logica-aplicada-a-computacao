@@ -19,8 +19,23 @@ void print(node* head) {
 int main() {
   proposition *prop = read_proposition();
   node *tree = parse(prop);
-  printf("%s\n", prop->string);
-  prop->variables->variables[0]->eval = 1;
-  print(tree);
+  variable_hash *vars = prop->variables;
+  int nvars = vars->keys_size;
+  int vals[nvars];
+  int total = 1 << nvars;
+  char key;
+  operand* op;
+  for (int mask = 0; mask < total; mask++) {
+    for (int i = 0; i < nvars; i++) {
+      key = vars->keys[i];
+      op = get(vars, key);
+      op->eval = (mask >> i) & 1;
+    }
+    if (evaluate(tree)) {
+      printf("Satisfatível\n");
+      return 0;
+    }
+  }
+  printf("Não Satisfatível\n");
   return 0;
 }

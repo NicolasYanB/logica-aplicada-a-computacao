@@ -8,7 +8,6 @@
 
 #define INIT_SIZE 1000
 #define INIT_VARIABLE 5
-#define ALPHABET_SIZE 52 // maiusculas e minusculas
 #define OR 124
 #define AND 38
 #define CONSEQUENCE 62
@@ -41,19 +40,15 @@ typedef struct Operand {
   bool eval;
 } operand;
 
-typedef struct VariableArray {
-  operand** variables;
-  int size;
-  int max_size;
-  operand** duplicate_map[ALPHABET_SIZE];
-} variableArray;
+#include "hash.h"
 
 typedef struct Proposition {
   char* string;
   size_t size;
   size_t max_size;
-  variableArray *variables;
+  variable_hash *variables;
 } proposition;
+
 
 node* parse_expression(proposition *prop, int *idx);
 node* parse_term(proposition *prop, int *idx);
@@ -63,11 +58,7 @@ proposition* initialize_proposition() {
   prop->max_size = INIT_SIZE;
   prop->string = (char*)calloc(prop->max_size, sizeof(char));
   prop->size = 0;
-  prop->variables = (variableArray*)malloc(sizeof(variableArray));
-  prop->variables->max_size = INIT_VARIABLE;
-  prop->variables->size == 0;
-  prop->variables->variables = (operand**)calloc(INIT_VARIABLE, sizeof(operand*));
-  for (int i = 0; i < ALPHABET_SIZE; i++) prop->variables->duplicate_map[i] = false;
+  prop->variables = init_hash();
   return prop;
 }
 
@@ -82,35 +73,6 @@ void add_char(proposition *prop, char c) {
   prop->string[prop->size] = '\0';
 }
 
-bool variable_exists(proposition *prop, char value) {
-    int idx;
-    if(value-'A' > 25) {
-      idx = value-'a'+25;
-    } else {
-      idx = value-'A';
-    }
-    return prop->variables->duplicate_map[idx];
-}
-
-void add_variable(proposition *prop, operand *variable) {
-  variableArray *variables = prop->variables;
-  char value = variable->value;
-  int idx;
-  if(value-'A' > 25) {
-    idx = value-'a'+25;
-  } else {
-    idx = value-'A';
-  }
-  if (variables->duplicate_map[idx] == true) return;
-  variables->variables[variables->size++] = variable;
-  variables->duplicate_map[idx] = true;
-  if (variables->size == variables->max_size) {
-    size_t new_size = variables->max_size + INIT_SIZE;
-    variables->variables = (operand**)realloc(variables->variables, new_size);
-    variables->max_size = new_size;
-  }
-}
-
 proposition* read_proposition() {
   char c;
   proposition *new_prop = initialize_proposition();
@@ -122,36 +84,34 @@ proposition* read_proposition() {
   return new_prop;
 }
 
-node* create_operand(char value) {
+operand* create_operand(char value) {
   operand *o = (operand*)malloc(sizeof(operand));
   o->value = value;
   o->eval = false;
   if (value == '1') {
     o->eval = true;
   }
-  node *new_node = (node*)malloc(sizeof(node));
-  new_node->item = o;
-  new_node->type = OPERAND;
-  return new_node;
+  return o;
 }
 
-node* create_connective(char value, node *left, node *right) {
+connective* create_connective(char value, node *left, node *right) {
   connective *conn = (connective*)malloc(sizeof(connective));
   conn->value = value;
   conn->left = left;
   conn->right = right;
-  node *new_node = (node*)malloc(sizeof(node));
-  new_node->item = conn;
-  new_node->type = CONNECTIVE;
-  return new_node;
+  return conn;
 }
 
-node* create_negation(node* exp) {
+negation* create_negation(node* exp) {
   negation *neg = (negation*)malloc(sizeof(negation));
   neg->argument = exp;
+  return neg;
+}
+
+node* create_node(void *item, enum node_type type) {
   node *new_node = (node*)malloc(sizeof(node));
-  new_node->item = neg;
-  new_node->type = NEGATION;
+  new_node->item = item;
+  new_node->type = type;
   return new_node;
 }
 
@@ -177,13 +137,14 @@ node* parse_expression(proposition *prop, int *idx) {
     term_a = parse_term(prop, idx);
   }
   token = prop->string[*idx];
-  char connective;
+  char connective_value;
   while (true) {
     if (is_connective(token)) {
-      connective = token;
+      connective_value = token;
       (*idx)++;
       node* term_b = parse_term(prop, idx);
-      term_a = create_connective(connective, term_a, term_b);
+      connective *conn = create_connective(connective_value, term_a, term_b);
+      term_a = create_node(conn, CONNECTIVE);
       token = prop->string[*idx];
     } else {
       return term_a;
@@ -194,18 +155,53 @@ node* parse_expression(proposition *prop, int *idx) {
 node* parse_term(proposition *prop, int *idx) {
   char token = prop->string[*idx];
   if ((token >= 65 && token <= 90) || (token >= 97 && token <= 122) || token == '1' || token == '0') {
-    node *new_node = create_operand(token);
-    add_variable(prop, (operand*)new_node->item);
+    operand *op = get(prop->variables, token);
+    if (op == NULL) {
+      op = create_operand(token);
+      put(prop->variables, token, op);
+    }
+    node *new_node = create_node(op, OPERAND);
     (*idx)++;
     return new_node;
   } else if (token == '(') {
     return parse_expression(prop, idx);
   } else  if (token == NOT) {
     (*idx)++;
-    node *term = parse_expression(prop, idx);
-    return create_negation(term);
+    node *term = parse_term(prop, idx);
+    negation *neg = create_negation(term);
+    return create_node(neg, NEGATION);
   } else {
     return NULL;
+  }
+}
+
+int evaluate(node *head) {
+  if (head->type == OPERAND) {
+    operand *op = (operand*)(head->item);
+    return op->eval;
+  } else if (head->type == NEGATION) {
+    negation *neg = (negation*)(head->item);
+    return !evaluate(neg->argument);
+  } else if (head->type == CONNECTIVE) {
+    connective *conn = (connective*)(head->item);
+    int left_eval = evaluate(conn->left);
+    int right_eval = evaluate(conn->right);
+    switch (conn->value) {
+      case OR:
+        return (left_eval || right_eval);
+        break;
+      case AND:
+        return (left_eval && right_eval);
+        break;
+      case CONSEQUENCE:
+        return (!left_eval || right_eval);
+        break;
+      case EQUIVALENCE:
+        return ((left_eval && right_eval) || (!left_eval && !right_eval));
+        break;
+      default:
+        return -1;
+    }
   }
 }
 
