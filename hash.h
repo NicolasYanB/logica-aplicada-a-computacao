@@ -3,20 +3,20 @@
 
 #include "satisfativel.h"
 
-#define MAX_SIZE 52
+#define MAX_KEYS_SIZE 52
 
 typedef char key;
 
 typedef struct VariableHash {
-  key keys[MAX_SIZE];
-  operand* array[MAX_SIZE];
+  key keys[MAX_KEYS_SIZE];
+  operand* array[MAX_KEYS_SIZE];
   int keys_size;
 } variable_hash;
 
 variable_hash* init_hash() {
   variable_hash *hash = (variable_hash*)malloc(sizeof(variable_hash));
   hash->keys_size = 0;
-  for (int i = 0; i < MAX_SIZE; i++) hash->array[i] = NULL;
+  for (int i = 0; i < MAX_KEYS_SIZE; i++) hash->array[i] = NULL;
   return hash;
 }
 
