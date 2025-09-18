@@ -6,25 +6,32 @@
 #include <string.h>
 #include <stdbool.h>
 
-#define INIT_SIZE 1000
-#define INIT_VARIABLE 5
+#define INIT_SIZE 1000 // tamanho máximo inicial da string de preposição, é aumentado dinamicamente
+// constantes referentes aos valores dos conectivos e simbolos
 #define OR 124
 #define AND 38
 #define CONSEQUENCE 62
 #define EQUIVALENCE 61
 #define NOT 126
 
+// tipos de no da arvore de sintaxe criada
 enum node_type {
   OPERAND,
   CONNECTIVE,
   NEGATION
 };
 
+// como C não suporta tipos dinâmicos "recursivos" foi necessário criar uma struct que suportasse qualquer um dos tipos de
+// no da arvore
 typedef struct Node {
   void *item;
   enum node_type type;
 } node;
 
+// Tipos de no na arvore de sintaxe:
+// Conectivo
+// negação
+// sentença, ou átomo, aqui chamada de operando
 typedef struct Connective {
   char value;
   node *left;
@@ -42,11 +49,12 @@ typedef struct Operand {
 
 #include "hash.h"
 
+// Struct da string de preposição
 typedef struct Proposition {
   char* string;
   size_t size;
   size_t max_size;
-  variable_hash *variables;
+  variable_hash *variables; // hash table usada para facilitar a atribuição de valores aos átomos ou variáveis
 } proposition;
 
 

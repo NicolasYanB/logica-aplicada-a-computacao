@@ -3,6 +3,9 @@
 
 #include "satisfativel.h"
 
+// hash table usado para atribuir rapidamente valores as variáveis presentes na arvore
+// muito útil quando existe repetição de variável
+
 #define MAX_KEYS_SIZE 52
 
 typedef char key;
